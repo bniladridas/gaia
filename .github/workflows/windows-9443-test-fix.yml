@@ -1,0 +1,48 @@
+# Temporary verification lane for issue 9443. Not part of PR 9501.
+name: Windows 9443 Test Fix
+
+on:
+  push:
+    branches: [ ci/9443-windows-test-fix ]
+
+jobs:
+  verify:
+    name: Focused router tests (Windows, py3.12)
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v7
+
+      - name: Install dependencies
+        shell: bash
+        run: |
+          uv pip install --system pytest pytest-asyncio pytest-mock pytest-timeout pytest-xdist \
+                         pyfakefs keyring httpx respx matplotlib "pypdfium2>=5,<6" cvss responses \
+                         faiss-cpu pypdf python-docx python-pptx openpyxl reportlab slack-sdk
+          uv pip install --system -e ".[api]"
+
+      - name: Run the Undo race test ten times
+        shell: bash
+        env:
+          GAIA_MEMORY_DISABLED: "1"
+        run: |
+          set -euo pipefail
+          for i in $(seq 1 10); do
+            echo "race run $i"
+            pytest tests/unit/chat/ui/test_artifacts_router.py -k save_during_an_undo -q --timeout=180 --tb=short
+          done
+
+      - name: Run the router suites
+        shell: bash
+        env:
+          GAIA_MEMORY_DISABLED: "1"
+        run: |
+          pytest tests/unit/chat/ui/test_artifacts_router.py tests/unit/chat/ui/test_changes_router.py -q --timeout=180 --tb=short
